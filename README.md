@@ -16,7 +16,8 @@ No hace falta instalar nada: funciona en Windows 10 y 11 (usa el motor WebView2 
 
 ## Qué tiene
 
-- **Pestañas**: `Ctrl+T` nueva, `Ctrl+W` cerrar (o clic con la rueda), `Ctrl+Tab` cambiar.
+- **Pestañas**: `Ctrl+T` nueva, `Ctrl+W` cerrar (o clic con la rueda), `Ctrl+Shift+T` recuperar la que acabas de cerrar, `Ctrl+Tab` cambiar.
+- **Pestañas que se duermen**: las que no usas en 10 minutos se descargan de la memoria (su nombre se ve en gris) y se recargan al pulsarlas. Nunca se duerme la que estás viendo, una que esté sonando ni ninguna mientras haya una descarga en curso.
 - **Barra de direcciones**: escribe una web (`youtube.com`) o lo que quieras buscar en Google. `Ctrl+L` para ir a ella.
 - **Pantalla de inicio** con accesos rápidos: pulsa **+** para añadir cualquier web por su URL y la **✕** para quitarla.
 - **Gestor de contraseñas** (botón 🔑): guarda sitio, usuario y contraseña, genera contraseñas seguras y las copia con un clic. Se guardan cifradas con la protección de Windows (DPAPI): solo tu usuario de Windows puede abrirlas, y las webs no tienen acceso.

@@ -74,6 +74,10 @@ static class Program
                 using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                 await server.WaitForConnectionAsync();
                 var url = await new StreamReader(server).ReadToEndAsync();
+#if DEBUG
+                // Test hook: "key:Control, Shift, T" runs that shortcut, since tests can't always send real keystrokes.
+                if (url.StartsWith("key:")) { browser.BeginInvoke(() => browser.RunShortcut(Enum.Parse<Keys>(url[4..]))); continue; }
+#endif
                 browser.BeginInvoke(() => browser.OpenFromOutside(url == "" ? null : url));
             }
             catch (Exception) { await Task.Delay(500); }
@@ -89,7 +93,12 @@ class Browser : Form
     const string DownloadsPage = "https://" + HomeHost + "/downloads.html";
     // Folder keeps its old name so existing logins and cookies survive the rename.
     static readonly string DataDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WachichaRazzbar");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+#if DEBUG
+        "WachichaRazzbar-debug"); // test builds never share the real browser's engine, logins or passwords
+#else
+        "WachichaRazzbar");
+#endif
 
     // Theme
     static readonly Color Bg = Color.FromArgb(0x16, 0x13, 0x1f);
@@ -99,7 +108,16 @@ class Browser : Form
     static readonly Color Text1 = Color.FromArgb(0xe8, 0xe3, 0xf5);
     static readonly Color Text2 = Color.FromArgb(0x9b, 0x93, 0xb3);
 
-    class Tab { public WebView2 View; public Panel Header; public Label Title; }
+    // SleptUrl != null: the tab is asleep, its page was unloaded to free memory and reloads when selected.
+    class Tab { public WebView2 View; public Panel Header; public Label Title; public string SleptUrl; public DateTime HiddenSince; }
+
+#if DEBUG
+    static readonly TimeSpan SleepAfter = TimeSpan.FromSeconds(15); // short so it can be tested
+#else
+    static readonly TimeSpan SleepAfter = TimeSpan.FromMinutes(10);
+#endif
+    readonly System.Windows.Forms.Timer sleepTimer = new() { Interval = 5000 };
+    readonly Stack<string> closed = new(); // for Ctrl+Shift+T
 
     readonly List<Tab> tabs = new();
     Tab current;
@@ -164,6 +182,8 @@ class Browser : Form
                 if (downloads.AnyActive || ring.Flash != Flashing) RefreshDownloads();
             };
             downloadTimer.Start();
+            sleepTimer.Tick += (_, _) => SleepIdleTabs();
+            sleepTimer.Start();
             await NewTab(startUrl ?? Home);
         };
     }
@@ -191,7 +211,7 @@ class Browser : Form
 
     async Task<WebView2> AddTab()
     {
-        var tab = new Tab { View = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg } };
+        var tab = new Tab();
         tab.Title = new Label { Text = "Nueva pestaña", Dock = DockStyle.Fill, ForeColor = Text1, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(10, 0, 0, 0), Cursor = Cursors.Hand };
         var close = new Label { Text = "✕", Dock = DockStyle.Right, Width = 26, ForeColor = Text2, TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand };
         tab.Header = new Panel { Width = 210, Height = 32, Margin = new Padding(0, 0, 4, 0), Padding = new Padding(0, 2, 0, 0), BackColor = Bg };
@@ -206,9 +226,17 @@ class Browser : Form
         tabs.Add(tab);
         strip.Controls.Add(tab.Header);
         strip.Controls.SetChildIndex(tab.Header, strip.Controls.Count - 2); // keep "+" last
-        content.Controls.Add(tab.View);
+        var attach = AttachView(tab); // adds the view at once, finishes setting it up asynchronously
         Select(tab);
+        await attach;
+        return tab.View;
+    }
 
+    // Creates the tab's page view; used for new tabs and to wake a sleeping one.
+    async Task AttachView(Tab tab)
+    {
+        tab.View = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg, Visible = tab == current };
+        content.Controls.Add(tab.View);
         await tab.View.EnsureCoreWebView2Async(env);
         var core = tab.View.CoreWebView2;
         core.SetVirtualHostNameToFolderMapping(HomeHost, Path.Combine(AppContext.BaseDirectory, "home"), CoreWebView2HostResourceAccessKind.Deny);
@@ -225,7 +253,35 @@ class Browser : Form
         core.WebMessageReceived += (_, e) => { OnVaultMessage(core, e); OnDownloadMessage(core, e); };
         // Downloads go to our own manager instead of the default download pop-up.
         core.DownloadStarting += (_, e) => { e.Handled = true; downloads.Add(e.DownloadOperation); };
-        return tab.View;
+    }
+
+    // Tabs hidden for a while are unloaded, like Chrome's memory saver. Never the one you're on, one playing
+    // sound, the browser's own pages, or any tab while a download runs (closing its page could stop it).
+    void SleepIdleTabs()
+    {
+        if (downloads.AnyActive) return;
+        foreach (var t in tabs)
+        {
+            var core = t.View.CoreWebView2;
+            if (t == current || t.SleptUrl != null || core == null || Ours(core.Source)) continue;
+            if (core.IsDocumentPlayingAudio) { t.HiddenSince = DateTime.Now; continue; }
+            if (DateTime.Now - t.HiddenSince < SleepAfter) continue;
+            t.SleptUrl = core.Source;
+            content.Controls.Remove(t.View);
+            t.View.Dispose();
+            t.View = new WebView2(); // empty placeholder: costs nothing until the tab wakes
+            t.Title.ForeColor = Text2;
+        }
+    }
+
+    async Task Wake(Tab tab, string url)
+    {
+        tab.Title.ForeColor = Text1;
+        var placeholder = tab.View;
+        var attach = AttachView(tab);
+        placeholder.Dispose();
+        await attach;
+        if (tabs.Contains(tab)) tab.View.CoreWebView2.Navigate(url);
     }
 
     // Only the browser's own pages may read or write the vault; any other site's messages are ignored.
@@ -295,10 +351,15 @@ class Browser : Form
 
     void Select(Tab tab)
     {
+        if (current != null && current != tab) current.HiddenSince = DateTime.Now;
         current = tab;
+        if (tab.SleptUrl is string url) { tab.SleptUrl = null; _ = Wake(tab, url); }
         foreach (var t in tabs)
         {
             t.View.Visible = t == tab;
+            // Hidden tabs are asked to drop caches right away; the visible one gets full memory.
+            if (t.View.CoreWebView2 is CoreWebView2 c)
+                c.MemoryUsageTargetLevel = t == tab ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
             t.Header.BackColor = t == tab ? Raised : Bg;
             t.Header.Invalidate();
         }
@@ -309,6 +370,7 @@ class Browser : Form
     {
         int i = tabs.IndexOf(tab);
         if (i < 0) return;
+        if ((tab.SleptUrl ?? tab.View.CoreWebView2?.Source) is string url) closed.Push(url);
         tabs.RemoveAt(i);
         strip.Controls.Remove(tab.Header);
         content.Controls.Remove(tab.View);
@@ -322,17 +384,20 @@ class Browser : Form
     static string ShownUrl(string url) => url == null || url.StartsWith("https://" + HomeHost) ? "" : url;
 
     // WebView2 forwards keys it doesn't use to here, so these shortcuts also work while a page has focus.
-    protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+    protected override bool ProcessCmdKey(ref Message msg, Keys keys) => RunShortcut(keys) || base.ProcessCmdKey(ref msg, keys);
+
+    public bool RunShortcut(Keys keys)
     {
         switch (keys)
         {
             case Keys.Control | Keys.T: _ = NewTab(Home); return true;
+            case Keys.Control | Keys.Shift | Keys.T: if (closed.Count > 0) _ = NewTab(closed.Pop()); return true;
             case Keys.Control | Keys.W: if (current != null) CloseTab(current); return true;
             case Keys.Control | Keys.L: address.Focus(); address.SelectAll(); return true;
             case Keys.Control | Keys.Tab:
                 if (tabs.Count > 0) Select(tabs[(tabs.IndexOf(current) + 1) % tabs.Count]); return true;
         }
-        return base.ProcessCmdKey(ref msg, keys);
+        return false;
     }
 
     // Text from the address bar → URL; anything that isn't an address goes to Google.
