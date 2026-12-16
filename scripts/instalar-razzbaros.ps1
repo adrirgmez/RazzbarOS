@@ -19,7 +19,7 @@ function Set-Values($path, $values) {
     foreach ($name in $values.Keys) { Set-ItemProperty -Path $path -Name $name -Value $values[$name] }
 }
 
-$icon = "`"$exe`",0"
+$icon = Join-Path $dest 'icon.ico'  # a separate .ico, so Windows never reuses an old cached icon of the exe
 $cls  = 'HKCU:\Software\Classes\RazzbarOSHTML'
 Set-Values $cls                      @{ '(default)' = 'Documento de RazzbarOS' }
 Set-Values "$cls\DefaultIcon"        @{ '(default)' = $icon }

@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="home\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="icon.ico" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
