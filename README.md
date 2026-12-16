@@ -20,6 +20,7 @@ No hace falta instalar nada: funciona en Windows 10 y 11 (usa el motor WebView2 
 - **Barra de direcciones**: escribe una web (`youtube.com`) o lo que quieras buscar en Google. `Ctrl+L` para ir a ella.
 - **Pantalla de inicio** con accesos rápidos: pulsa **+** para añadir cualquier web por su URL y la **✕** para quitarla.
 - **Gestor de contraseñas** (botón 🔑): guarda sitio, usuario y contraseña, genera contraseñas seguras y las copia con un clic. Se guardan cifradas con la protección de Windows (DPAPI): solo tu usuario de Windows puede abrirlas, y las webs no tienen acceso.
+- **Importa tus contraseñas** de Opera, Chrome o Edge: expórtalas a `.csv` desde ese navegador y pulsa **📥 Importar** en el gestor. Borra el `.csv` después, porque guarda las contraseñas sin cifrar.
 - Además, al iniciar sesión en una web te ofrece guardar la contraseña y la rellena sola la próxima vez.
 
 ![Contraseñas](docs/contrasenas.png)
