@@ -25,6 +25,16 @@ No hace falta instalar nada: funciona en Windows 10 y 11 (usa el motor WebView2 
 
 ![Contraseñas](docs/contrasenas.png)
 
+## Usarlo como navegador predeterminado
+
+Para que los enlaces de otras aplicaciones (Discord, el correo…) y los PDF se abran en RazzbarOS:
+
+1. En la carpeta descomprimida, haz clic derecho en `instalar-razzbaros.ps1` → **Ejecutar con PowerShell**. Lo copia a `AppData\Local\Programs\RazzbarOS`, le pone acceso en el menú Inicio y lo registra en Windows. No necesita permisos de administrador.
+2. Se abre **Configuración → Aplicaciones predeterminadas**: pulsa **Explorador web** y elige **RazzbarOS**.
+3. Para los PDF: **Elegir aplicaciones predeterminadas por tipo de archivo** → **.pdf** → **RazzbarOS**.
+
+Los enlaces y archivos se abren en una pestaña nueva de la ventana que ya tienes abierta. Para quitarlo todo, ejecuta `desinstalar-razzbaros.ps1` (tus datos se conservan).
+
 ## Compilar desde el código
 
 Necesitas el [.NET 10 SDK](https://dotnet.microsoft.com/download).

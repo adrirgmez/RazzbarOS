@@ -99,7 +99,9 @@
     apps.forEach((app, i) => {
       const tile = el('div', { className: 'tile' });
       const link = el('a', { href: app.url, title: app.url });
-      link.append(el('img', { src: `https://www.google.com/s2/favicons?domain=${new URL(app.url).hostname}&sz=64`, alt: '' }),
+      // app.emoji: optional icon for sites without a favicon.
+      link.append(app.emoji ? el('div', { textContent: app.emoji, style: 'font-size:30px;line-height:32px' })
+                            : el('img', { src: `https://www.google.com/s2/favicons?domain=${new URL(app.url).hostname}&sz=64`, alt: '' }),
                   el('span', { textContent: app.name }));
       const del = el('button', { className: 'del', textContent: '✕', title: 'Quitar' });
       del.onclick = () => { apps.splice(i, 1); saveApps(); renderApps(); };

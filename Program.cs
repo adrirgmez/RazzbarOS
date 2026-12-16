@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -11,9 +13,15 @@ using Microsoft.Web.WebView2.WinForms;
 
 static class Program
 {
+    static readonly string PipeName = "RazzbarOS-" + Environment.UserName;
+
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        Debug.Assert(Browser.ArgToUrl("https://x.com/a") == "https://x.com/a");
+        Debug.Assert(Browser.ArgToUrl(Environment.ProcessPath).StartsWith("file:///"));
         Debug.Assert(Browser.ToUrl("youtube.com") == "https://youtube.com");
         Debug.Assert(Browser.ToUrl("https://x.com/a") == "https://x.com/a");
         Debug.Assert(Browser.ToUrl("gatos graciosos") == "https://www.google.com/search?q=gatos%20graciosos");
@@ -26,8 +34,46 @@ static class Program
         File.Delete(Vault.FilePath);
 #endif
 
+        // Windows passes the link or file to open as the first argument.
+        string target = args.Length > 0 ? Browser.ArgToUrl(args[0]) : null;
+
+        // One window: if RazzbarOS is already open, hand it the link and exit.
+        using var mutex = new Mutex(true, PipeName, out bool first);
+        if (!first && SendToRunning(target)) return;
+
         ApplicationConfiguration.Initialize();
-        Application.Run(new Browser());
+        var browser = new Browser(target);
+        browser.Load += (_, _) => _ = ListenForLinks(browser);
+        Application.Run(browser);
+    }
+
+    static bool SendToRunning(string url)
+    {
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+            pipe.Connect(5000);
+            AllowSetForegroundWindow(-1); // let the running window come to the front
+            using var writer = new StreamWriter(pipe);
+            writer.Write(url ?? "");
+            return true;
+        }
+        catch (Exception) { return false; } // running copy not answering: open a window of our own
+    }
+
+    static async Task ListenForLinks(Browser browser)
+    {
+        while (!browser.IsDisposed)
+        {
+            try
+            {
+                using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                await server.WaitForConnectionAsync();
+                var url = await new StreamReader(server).ReadToEndAsync();
+                browser.BeginInvoke(() => browser.OpenFromOutside(url == "" ? null : url));
+            }
+            catch (Exception) { await Task.Delay(500); }
+        }
     }
 }
 
@@ -59,7 +105,7 @@ class Browser : Form
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
-    public Browser()
+    public Browser(string startUrl = null)
     {
         Text = "RazzbarOS";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -99,7 +145,7 @@ class Browser : Form
         {
             env = await CoreWebView2Environment.CreateAsync(null, DataDir);
             Vault.FilePath = Path.Combine(DataDir, "vault.dat");
-            await NewTab(Home);
+            await NewTab(startUrl ?? Home);
         };
     }
 
@@ -233,6 +279,19 @@ class Browser : Form
     }
 
     // Text from the address bar → URL; anything that isn't an address goes to Google.
+    // A link or file sent by Windows while the browser is open: new tab, window to the front.
+    public async void OpenFromOutside(string url)
+    {
+        while (env == null) await Task.Delay(100); // still starting up
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        await NewTab(url ?? Home);
+    }
+
+    // Command-line argument → URL: a file on disk (e.g. a downloaded PDF) becomes file:///…
+    public static string ArgToUrl(string arg) =>
+        File.Exists(arg) ? new Uri(Path.GetFullPath(arg)).AbsoluteUri : ToUrl(arg);
+
     public static string ToUrl(string text)
     {
         var t = text.Trim();
