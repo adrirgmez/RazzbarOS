@@ -13,7 +13,11 @@ using Microsoft.Web.WebView2.WinForms;
 
 static class Program
 {
+#if DEBUG
+    static readonly string PipeName = "RazzbarOS-debug-" + Environment.UserName; // test builds never hijack the installed browser
+#else
     static readonly string PipeName = "RazzbarOS-" + Environment.UserName;
+#endif
 
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
 
@@ -82,6 +86,7 @@ class Browser : Form
     const string HomeHost = "razzbaros.home";
     const string Home = "https://" + HomeHost + "/index.html";
     const string Passwords = "https://" + HomeHost + "/passwords.html";
+    const string DownloadsPage = "https://" + HomeHost + "/downloads.html";
     // Folder keeps its old name so existing logins and cookies survive the rename.
     static readonly string DataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WachichaRazzbar");
@@ -102,6 +107,9 @@ class Browser : Form
     readonly Panel content = new() { Dock = DockStyle.Fill, BackColor = Bg };
     readonly TextBox address = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Raised, ForeColor = Text1, Font = new Font("Segoe UI", 11) };
     CoreWebView2Environment env;
+    Downloads downloads;
+    readonly DownloadRing ring = new() { Track = Raised, Fill = Accent, Glyph = Text1, BackColor = Bar };
+    readonly System.Windows.Forms.Timer downloadTimer = new() { Interval = 500 };
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
@@ -119,14 +127,17 @@ class Browser : Form
 
         var addressBox = new Panel { Dock = DockStyle.Fill, BackColor = Raised, Padding = new Padding(14, 7, 14, 0), Margin = new Padding(6, 5, 10, 5) };
         addressBox.Controls.Add(address);
-        var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 6, BackColor = Bar, Padding = new Padding(6, 4, 0, 4) };
+        var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 7, BackColor = Bar, Padding = new Padding(6, 4, 8, 4) };
         bar.Controls.Add(Btn("←", "Atrás (Alt+←)", () => current?.View.GoBack()));
         bar.Controls.Add(Btn("→", "Adelante (Alt+→)", () => current?.View.GoForward()));
         bar.Controls.Add(Btn("⟳", "Recargar (F5)", () => current?.View.Reload()));
         bar.Controls.Add(Btn("⌂", "Inicio", () => current?.View.CoreWebView2?.Navigate(Home)));
         bar.Controls.Add(addressBox);
         bar.Controls.Add(Btn("🔑", "Contraseñas", () => _ = NewTab(Passwords)));
-        for (int i = 0; i < 6; i++)
+        new ToolTip().SetToolTip(ring, "Descargas");
+        ring.Click += (_, _) => ShowDownloads();
+        bar.Controls.Add(ring);
+        for (int i = 0; i < 7; i++)
             bar.ColumnStyles.Add(i == 4 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
 
         address.KeyDown += (_, e) =>
@@ -145,6 +156,14 @@ class Browser : Form
         {
             env = await CoreWebView2Environment.CreateAsync(null, DataDir);
             Vault.FilePath = Path.Combine(DataDir, "vault.dat");
+            downloads = new Downloads(Path.Combine(DataDir, "downloads.json"));
+            downloads.Changed += RefreshDownloads;
+            downloadTimer.Tick += (_, _) =>
+            {
+                downloads.Tick();
+                if (downloads.AnyActive || ring.Flash != Flashing) RefreshDownloads();
+            };
+            downloadTimer.Start();
             await NewTab(startUrl ?? Home);
         };
     }
@@ -203,14 +222,52 @@ class Browser : Form
         };
         core.WindowCloseRequested += (_, _) => CloseTab(tab);
         core.Settings.IsPasswordAutosaveEnabled = true; // Chromium offers to save logins and fills them in
-        core.WebMessageReceived += (_, e) => OnVaultMessage(core, e);
+        core.WebMessageReceived += (_, e) => { OnVaultMessage(core, e); OnDownloadMessage(core, e); };
+        // Downloads go to our own manager instead of the default download pop-up.
+        core.DownloadStarting += (_, e) => { e.Handled = true; downloads.Add(e.DownloadOperation); };
         return tab.View;
     }
 
     // Only the browser's own pages may read or write the vault; any other site's messages are ignored.
+    static bool Ours(string url) => url.StartsWith("https://" + HomeHost + "/");
+
+    bool Flashing => !downloads.AnyActive && DateTime.Now - downloads.LastDone < TimeSpan.FromSeconds(1.5);
+
+    string DownloadsJson() => "{\"type\":\"downloads\",\"items\":" + downloads.ToJson() + "}";
+
+    // Updates the toolbar ring and every open Downloads page.
+    void RefreshDownloads()
+    {
+        ring.Set(downloads.AnyActive, downloads.Progress, Flashing);
+        var json = DownloadsJson();
+        foreach (var t in tabs)
+            if (t.View.CoreWebView2?.Source.StartsWith(DownloadsPage) == true) t.View.CoreWebView2.PostWebMessageAsJson(json);
+    }
+
+    void ShowDownloads()
+    {
+        var open = tabs.Find(t => t.View.CoreWebView2?.Source.StartsWith(DownloadsPage) == true);
+        if (open != null) Select(open); else _ = NewTab(DownloadsPage);
+    }
+
+    // Only the browser's own pages may control downloads (open files, cancel…).
+    void OnDownloadMessage(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!Ours(e.Source)) return;
+        try
+        {
+            using var msg = System.Text.Json.JsonDocument.Parse(e.WebMessageAsJson);
+            var type = msg.RootElement.GetProperty("type").GetString();
+            if (type == null || !type.StartsWith("dl-")) return;
+            int id = msg.RootElement.TryGetProperty("id", out var v) ? v.GetInt32() : 0;
+            downloads.Act(type, id);
+            if (type == "dl-list" && Ours(core.Source)) core.PostWebMessageAsJson(DownloadsJson());
+        }
+        catch (Exception) { } // a bad message from our page is ignored, never fatal
+    }
+
     static void OnVaultMessage(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        bool Ours(string url) => url.StartsWith("https://" + HomeHost + "/");
         if (!Ours(e.Source)) return;
         string reply;
         try

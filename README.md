@@ -25,6 +25,10 @@ No hace falta instalar nada: funciona en Windows 10 y 11 (usa el motor WebView2 
 
 ![Contraseñas](docs/contrasenas.png)
 
+- **Descargas** (la rueda ↓ de la barra): la rueda se va rellenando a medida que avanzan tus descargas, gira si no se sabe el tamaño y se pone verde al terminar. Al pulsarla ves las descargas **en curso** (porcentaje, velocidad y cuánto queda, con pausar, reanudar y cancelar) y las **completadas** (abrir, mostrar en la carpeta y quitar del historial).
+
+![Descargas](docs/descargas.png)
+
 ## Usarlo como navegador predeterminado
 
 Para que los enlaces de otras aplicaciones (Discord, el correo…) y los PDF se abran en RazzbarOS:
