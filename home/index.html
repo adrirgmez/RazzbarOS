@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Nueva pestaña</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "Segoe UI", sans-serif; color: #e8e3f5;
+    background: radial-gradient(ellipse at top, #2a1840 0%, #16131f 60%);
+  }
+  .logo { display: flex; align-items: center; gap: 18px; margin-bottom: 36px; }
+  .logo img { height: 150px; filter: drop-shadow(0 0 18px #c13cff88); }
+  h1 {
+    font-size: 54px; font-weight: 700; letter-spacing: -1px;
+    background: linear-gradient(90deg, #ff4fd8, #c13cff, #6a5cff);
+    -webkit-background-clip: text; color: transparent;
+  }
+  form { width: min(640px, 90vw); position: relative; }
+  input {
+    width: 100%; padding: 16px 22px 16px 52px; border-radius: 30px; border: 1px solid #3a2f55;
+    background: #1f1a2e; color: #fff; font-size: 17px; outline: none; transition: .2s;
+  }
+  input:focus { border-color: #c13cff; box-shadow: 0 0 0 4px #c13cff33; }
+  form svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); width: 18px; fill: #9b93b3; }
+  .tiles { display: flex; gap: 16px; margin-top: 40px; flex-wrap: wrap; justify-content: center; }
+  .tile { position: relative; }
+  .tile a, .tile button.add {
+    width: 96px; height: 96px; border-radius: 18px; background: #1f1a2e; border: 1px solid #2c2442;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    color: #c9c2dd; text-decoration: none; font-size: 13px; transition: .15s; cursor: pointer; font-family: inherit;
+  }
+  .tile a span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile a:hover, .tile button.add:hover { background: #2c2442; border-color: #c13cff; transform: translateY(-3px); }
+  .tile button.add { border-style: dashed; font-size: 30px; color: #9b93b3; }
+  .tile img { width: 32px; height: 32px; }
+  .tile .del {
+    position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 0;
+    background: #3a2f55; color: #fff; font-size: 12px; cursor: pointer; opacity: 0; transition: .15s;
+  }
+  .tile:hover .del { opacity: 1; }
+  .tile .del:hover { background: #ff4f8b; }
+
+  dialog { border: 1px solid #3a2f55; border-radius: 16px; background: #1f1a2e; color: #e8e3f5; padding: 22px; width: 340px; }
+  dialog::backdrop { background: #0008; }
+  dialog h2 { font-size: 18px; margin-bottom: 14px; }
+  dialog input { padding: 11px 14px; border-radius: 10px; font-size: 14px; margin-bottom: 10px; }
+  dialog .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+  dialog button { padding: 9px 16px; border-radius: 10px; border: 0; background: #2c2442; color: #e8e3f5; cursor: pointer; font-size: 14px; }
+  dialog button.ok { background: linear-gradient(90deg, #ff4fd8, #c13cff); color: #fff; font-weight: 600; }
+
+  .credit { position: fixed; left: 14px; bottom: 10px; font-size: 12px; color: #6f6788; text-decoration: none; }
+  .credit:hover { color: #ff4fd8; }
+</style>
+</head>
+<body>
+  <div class="logo">
+    <img src="logo.svg" alt="">
+    <h1>RazzbarOS</h1>
+  </div>
+
+  <form action="https://www.google.com/search">
+    <svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+    <input name="q" placeholder="Busca en Google o escribe una dirección" autocomplete="off" autofocus>
+  </form>
+
+  <div class="tiles" id="tiles"></div>
+
+  <dialog id="dlg">
+    <form method="dialog" id="addForm">
+      <h2>Añadir aplicación</h2>
+      <input id="appUrl" placeholder="URL (ej. instagram.com)" required>
+      <input id="appName" placeholder="Nombre (opcional)">
+      <div class="btns">
+        <button value="cancel" formnovalidate>Cancelar</button>
+        <button class="ok" value="ok">Añadir</button>
+      </div>
+    </form>
+  </dialog>
+
+  <a class="credit" href="https://www.instagram.com/adri_rgmez/">@adri_rgmez</a>
+
+<script>
+  const KEY = 'razzbaros-apps';
+  const DEFAULTS = [
+    { name: 'YouTube', url: 'https://youtube.com' },
+    { name: 'Gemini', url: 'https://gemini.google.com' },
+    { name: 'Gmail', url: 'https://mail.google.com' },
+  ];
+  let apps = JSON.parse(localStorage.getItem(KEY) || 'null') || DEFAULTS;
+  const saveApps = () => localStorage.setItem(KEY, JSON.stringify(apps));
+
+  function el(tag, props = {}) { return Object.assign(document.createElement(tag), props); }
+
+  function renderApps() {
+    const tiles = document.getElementById('tiles');
+    tiles.innerHTML = '';
+    apps.forEach((app, i) => {
+      const tile = el('div', { className: 'tile' });
+      const link = el('a', { href: app.url, title: app.url });
+      link.append(el('img', { src: `https://www.google.com/s2/favicons?domain=${new URL(app.url).hostname}&sz=64`, alt: '' }),
+                  el('span', { textContent: app.name }));
+      const del = el('button', { className: 'del', textContent: '✕', title: 'Quitar' });
+      del.onclick = () => { apps.splice(i, 1); saveApps(); renderApps(); };
+      tile.append(link, del);
+      tiles.append(tile);
+    });
+    const add = el('div', { className: 'tile' });
+    const addBtn = el('button', { className: 'add', textContent: '+', title: 'Añadir aplicación' });
+    addBtn.onclick = () => { document.getElementById('addForm').reset(); document.getElementById('dlg').showModal(); };
+    add.append(addBtn);
+    tiles.append(add);
+  }
+
+  document.getElementById('dlg').addEventListener('close', e => {
+    if (e.target.returnValue !== 'ok') return;
+    let url = document.getElementById('appUrl').value.trim();
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    let host;
+    try { host = new URL(url).hostname; } catch { return; }
+    const name = document.getElementById('appName').value.trim() || host.replace(/^www\./, '').split('.')[0];
+    apps.push({ name: name[0].toUpperCase() + name.slice(1), url });
+    saveApps();
+    renderApps();
+  });
+
+  renderApps();
+
+  // Typing an address (youtube.com) opens it instead of searching it.
+  document.querySelector('form').onsubmit = e => {
+    const t = e.target.q.value.trim();
+    if (/^\S+\.\S+$/.test(t)) { e.preventDefault(); location.href = /^https?:\/\//.test(t) ? t : 'https://' + t; }
+  };
+</script>
+</body>
+</html>

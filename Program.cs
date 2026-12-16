@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        Debug.Assert(Browser.ToUrl("youtube.com") == "https://youtube.com");
+        Debug.Assert(Browser.ToUrl("https://x.com/a") == "https://x.com/a");
+        Debug.Assert(Browser.ToUrl("gatos graciosos") == "https://www.google.com/search?q=gatos%20graciosos");
+        Debug.Assert(Browser.ToUrl("localhost:3000") == "http://localhost:3000");
+#if DEBUG
+        Vault.FilePath = Path.GetTempFileName();
+        Vault.Save("[{\"site\":\"a\",\"pass\":\"secreto\"}]");
+        Debug.Assert(Vault.Load() == "[{\"site\":\"a\",\"pass\":\"secreto\"}]");
+        Debug.Assert(!File.ReadAllText(Vault.FilePath).Contains("secreto")); // stored encrypted, not as plain text
+        File.Delete(Vault.FilePath);
+#endif
+
+        ApplicationConfiguration.Initialize();
+        Application.Run(new Browser());
+    }
+}
+
+class Browser : Form
+{
+    const string HomeHost = "razzbaros.home";
+    const string Home = "https://" + HomeHost + "/index.html";
+    const string Passwords = "https://" + HomeHost + "/passwords.html";
+    // Folder keeps its old name so existing logins and cookies survive the rename.
+    static readonly string DataDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WachichaRazzbar");
+
+    // Theme
+    static readonly Color Bg = Color.FromArgb(0x16, 0x13, 0x1f);
+    static readonly Color Bar = Color.FromArgb(0x1f, 0x1a, 0x2e);
+    static readonly Color Raised = Color.FromArgb(0x2c, 0x24, 0x42);
+    static readonly Color Accent = Color.FromArgb(0xc1, 0x3c, 0xff);
+    static readonly Color Text1 = Color.FromArgb(0xe8, 0xe3, 0xf5);
+    static readonly Color Text2 = Color.FromArgb(0x9b, 0x93, 0xb3);
+
+    class Tab { public WebView2 View; public Panel Header; public Label Title; }
+
+    readonly List<Tab> tabs = new();
+    Tab current;
+    readonly FlowLayoutPanel strip = new() { Dock = DockStyle.Top, Height = 38, BackColor = Bg, WrapContents = false, Padding = new Padding(6, 6, 0, 0) };
+    readonly Panel content = new() { Dock = DockStyle.Fill, BackColor = Bg };
+    readonly TextBox address = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Raised, ForeColor = Text1, Font = new Font("Segoe UI", 11) };
+    CoreWebView2Environment env;
+
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    public Browser()
+    {
+        Text = "RazzbarOS";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Size = new Size(1280, 800);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Bg;
+
+        var newTab = Btn("+", "Nueva pestaña (Ctrl+T)", () => _ = NewTab(Home));
+        newTab.Height = 30;
+        strip.Controls.Add(newTab);
+
+        var addressBox = new Panel { Dock = DockStyle.Fill, BackColor = Raised, Padding = new Padding(14, 7, 14, 0), Margin = new Padding(6, 5, 10, 5) };
+        addressBox.Controls.Add(address);
+        var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 6, BackColor = Bar, Padding = new Padding(6, 4, 0, 4) };
+        bar.Controls.Add(Btn("←", "Atrás (Alt+←)", () => current?.View.GoBack()));
+        bar.Controls.Add(Btn("→", "Adelante (Alt+→)", () => current?.View.GoForward()));
+        bar.Controls.Add(Btn("⟳", "Recargar (F5)", () => current?.View.Reload()));
+        bar.Controls.Add(Btn("⌂", "Inicio", () => current?.View.CoreWebView2?.Navigate(Home)));
+        bar.Controls.Add(addressBox);
+        bar.Controls.Add(Btn("🔑", "Contraseñas", () => _ = NewTab(Passwords)));
+        for (int i = 0; i < 6; i++)
+            bar.ColumnStyles.Add(i == 4 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
+
+        address.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            current?.View.CoreWebView2?.Navigate(ToUrl(address.Text));
+            current?.View.Focus();
+        };
+
+        Controls.Add(content);
+        Controls.Add(bar);
+        Controls.Add(strip);
+
+        Load += async (_, _) =>
+        {
+            env = await CoreWebView2Environment.CreateAsync(null, DataDir);
+            Vault.FilePath = Path.Combine(DataDir, "vault.dat");
+            await NewTab(Home);
+        };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int dark = 1;
+        DwmSetWindowAttribute(Handle, 20, ref dark, 4); // dark title bar (Windows 10 20H1+)
+    }
+
+    Button Btn(string text, string tip, Action onClick)
+    {
+        var b = new Button
+        {
+            Text = text, Width = 36, Height = 34, FlatStyle = FlatStyle.Flat, ForeColor = Text1, BackColor = Color.Transparent,
+            Font = new Font("Segoe UI Symbol", 12), Margin = new Padding(1), Cursor = Cursors.Hand,
+        };
+        b.FlatAppearance.BorderSize = 0;
+        b.FlatAppearance.MouseOverBackColor = Raised;
+        new ToolTip().SetToolTip(b, tip);
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    async Task<WebView2> AddTab()
+    {
+        var tab = new Tab { View = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg } };
+        tab.Title = new Label { Text = "Nueva pestaña", Dock = DockStyle.Fill, ForeColor = Text1, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(10, 0, 0, 0), Cursor = Cursors.Hand };
+        var close = new Label { Text = "✕", Dock = DockStyle.Right, Width = 26, ForeColor = Text2, TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand };
+        tab.Header = new Panel { Width = 210, Height = 32, Margin = new Padding(0, 0, 4, 0), Padding = new Padding(0, 2, 0, 0), BackColor = Bg };
+        tab.Header.Controls.Add(tab.Title);
+        tab.Header.Controls.Add(close);
+        tab.Header.Paint += (_, e) => { if (tab == current) e.Graphics.FillRectangle(new SolidBrush(Accent), 0, 0, tab.Header.Width, 2); };
+        tab.Title.MouseUp += (_, e) => { if (e.Button == MouseButtons.Middle) CloseTab(tab); else Select(tab); };
+        close.Click += (_, _) => CloseTab(tab);
+        close.MouseEnter += (_, _) => close.ForeColor = Color.White;
+        close.MouseLeave += (_, _) => close.ForeColor = Text2;
+
+        tabs.Add(tab);
+        strip.Controls.Add(tab.Header);
+        strip.Controls.SetChildIndex(tab.Header, strip.Controls.Count - 2); // keep "+" last
+        content.Controls.Add(tab.View);
+        Select(tab);
+
+        await tab.View.EnsureCoreWebView2Async(env);
+        var core = tab.View.CoreWebView2;
+        core.SetVirtualHostNameToFolderMapping(HomeHost, Path.Combine(AppContext.BaseDirectory, "home"), CoreWebView2HostResourceAccessKind.Deny);
+        core.DocumentTitleChanged += (_, _) => tab.Title.Text = core.DocumentTitle;
+        core.SourceChanged += (_, _) => { if (tab == current) address.Text = ShownUrl(core.Source); };
+        // Popups (window.open, target=_blank) open as a tab but stay linked to the opener, so sign-in popups work.
+        core.NewWindowRequested += async (_, e) =>
+        {
+            using var deferral = e.GetDeferral();
+            e.NewWindow = (await AddTab()).CoreWebView2;
+        };
+        core.WindowCloseRequested += (_, _) => CloseTab(tab);
+        core.Settings.IsPasswordAutosaveEnabled = true; // Chromium offers to save logins and fills them in
+        core.WebMessageReceived += (_, e) => OnVaultMessage(core, e);
+        return tab.View;
+    }
+
+    // Only the browser's own pages may read or write the vault; any other site's messages are ignored.
+    static void OnVaultMessage(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        bool Ours(string url) => url.StartsWith("https://" + HomeHost + "/");
+        if (!Ours(e.Source)) return;
+        string reply;
+        try
+        {
+            using var msg = System.Text.Json.JsonDocument.Parse(e.WebMessageAsJson);
+            var type = msg.RootElement.GetProperty("type").GetString();
+            if (type == "vault-save") Vault.Save(msg.RootElement.GetProperty("items").GetRawText());
+            else if (type != "vault-load") return;
+            reply = "{\"type\":\"vault\",\"items\":" + Vault.Load() + "}";
+        }
+        catch (Exception ex)
+        {
+            reply = "{\"type\":\"vault-error\",\"message\":" + System.Text.Json.JsonSerializer.Serialize(ex.Message) + "}";
+        }
+        if (Ours(core.Source)) core.PostWebMessageAsJson(reply);
+    }
+
+    async Task NewTab(string url)
+    {
+        if (env == null) return;
+        var view = await AddTab();
+        view.CoreWebView2.Navigate(url);
+        view.Focus();
+    }
+
+    void Select(Tab tab)
+    {
+        current = tab;
+        foreach (var t in tabs)
+        {
+            t.View.Visible = t == tab;
+            t.Header.BackColor = t == tab ? Raised : Bg;
+            t.Header.Invalidate();
+        }
+        address.Text = ShownUrl(tab.View.Source?.ToString());
+    }
+
+    void CloseTab(Tab tab)
+    {
+        int i = tabs.IndexOf(tab);
+        if (i < 0) return;
+        tabs.RemoveAt(i);
+        strip.Controls.Remove(tab.Header);
+        content.Controls.Remove(tab.View);
+        tab.Header.Dispose();
+        tab.View.Dispose();
+        if (tabs.Count == 0) { Close(); return; }
+        if (tab == current) Select(tabs[Math.Min(i, tabs.Count - 1)]);
+    }
+
+    // The start page shows an empty address bar, like other browsers.
+    static string ShownUrl(string url) => url == null || url.StartsWith("https://" + HomeHost) ? "" : url;
+
+    // WebView2 forwards keys it doesn't use to here, so these shortcuts also work while a page has focus.
+    protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+    {
+        switch (keys)
+        {
+            case Keys.Control | Keys.T: _ = NewTab(Home); return true;
+            case Keys.Control | Keys.W: if (current != null) CloseTab(current); return true;
+            case Keys.Control | Keys.L: address.Focus(); address.SelectAll(); return true;
+            case Keys.Control | Keys.Tab:
+                if (tabs.Count > 0) Select(tabs[(tabs.IndexOf(current) + 1) % tabs.Count]); return true;
+        }
+        return base.ProcessCmdKey(ref msg, keys);
+    }
+
+    // Text from the address bar → URL; anything that isn't an address goes to Google.
+    public static string ToUrl(string text)
+    {
+        var t = text.Trim();
+        if (Uri.TryCreate(t, UriKind.Absolute, out var u) && (u.Scheme is "http" or "https" or "file")) return t;
+        if (t.StartsWith("localhost")) return "http://" + t;
+        if (!t.Contains(' ') && t.Contains('.')) return "https://" + t;
+        return "https://www.google.com/search?q=" + Uri.EscapeDataString(t);
+    }
+}

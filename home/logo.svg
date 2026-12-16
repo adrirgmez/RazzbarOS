@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 96">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8d939a"/>
+      <stop offset=".45" stop-color="#f4f5f7"/>
+      <stop offset="1" stop-color="#7c828a"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2f5fbf"/>
+      <stop offset=".5" stop-color="#5b8def"/>
+      <stop offset="1" stop-color="#2a4f9e"/>
+    </linearGradient>
+    <clipPath id="art"><rect x="9" y="27" width="30" height="55" rx="2"/></clipPath>
+  </defs>
+
+  <!-- blue mouthpiece: two lobes joined at the bottom -->
+  <rect x="12" y="4" width="24" height="17" rx="4" fill="url(#blue)"/>
+  <rect x="22.5" y="4" width="3" height="7" rx="1.5" fill="#1f3f86"/>
+  <rect x="14" y="6" width="2" height="11" rx="1" fill="#fff" opacity=".45"/>
+
+  <!-- yellow collar -->
+  <rect x="5" y="18" width="38" height="10" rx="4" fill="#ffe14d"/>
+  <rect x="5" y="18" width="38" height="3" rx="1.5" fill="#fff" opacity=".35"/>
+
+  <!-- cartoon art panel -->
+  <g clip-path="url(#art)" stroke="#1d1b26" stroke-width=".8" stroke-linejoin="round">
+    <rect x="9" y="27" width="30" height="55" fill="#7fd3c2" stroke="none"/>
+    <path d="M9 27 h14 c-2 6 -8 9 -14 8 z" fill="#9b5de5"/>
+    <path d="M28 27 h11 v12 c-5 0 -10 -5 -11 -12 z" fill="#ffd23f"/>
+    <circle cx="14" cy="44" r="6" fill="#ffe14d"/>
+    <circle cx="12.5" cy="43" r="1" fill="#1d1b26"/>
+    <circle cx="15.5" cy="43" r="1" fill="#1d1b26"/>
+    <path d="M20 40 h14 a4 4 0 0 1 4 4 v8 a4 4 0 0 1 -4 4 h-14 z" fill="#ef476f"/>
+    <circle cx="27" cy="48" r="4" fill="#f7a1b8"/>
+    <circle cx="27" cy="48" r="1.8" fill="#1d1b26"/>
+    <path d="M9 58 l8 -4 l6 6 l-14 6 z" fill="#06d6a0"/>
+    <path d="M39 56 l-9 3 l3 7 l6 -2 z" fill="#118ab2"/>
+    <circle cx="33" cy="33" r="2.5" fill="#fff"/>
+    <!-- pineapple -->
+    <path d="M22 60 l-2 -5 l3 3 l1 -5 l1 5 l3 -3 l-2 5 z" fill="#3fa34d"/>
+    <ellipse cx="24" cy="66" rx="7" ry="6" fill="#f4b13e"/>
+    <path d="M19 63 l10 6 M18.5 67 l8 4.5 M21 61.5 l8.5 4.5 M29 63 l-10 6 M29.5 67 l-8 4.5 M27 61.5 l-8.5 4.5" stroke="#b9772a" stroke-width=".6" fill="none"/>
+    <!-- COCO LOCO label -->
+    <rect x="11" y="70" width="26" height="11" rx="5.5" fill="#fff3c4"/>
+  </g>
+  <text x="24" y="75.2" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="4.6" fill="#3a2a18">COCO</text>
+  <text x="24" y="79.8" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="4.6" fill="#3a2a18">LOCO</text>
+
+  <!-- clear casing -->
+  <rect x="6" y="26" width="36" height="58" rx="3" fill="#fff" fill-opacity=".08" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.2"/>
+  <rect x="8" y="28" width="2.5" height="54" rx="1" fill="#fff" opacity=".35"/>
+
+  <!-- metal base with charging port -->
+  <rect x="6" y="82" width="36" height="12" rx="3" fill="url(#metal)"/>
+  <rect x="21" y="87" width="6" height="2" rx="1" fill="#2b2f36"/>
+</svg>

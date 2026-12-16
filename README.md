@@ -1,0 +1,37 @@
+# RazzbarOS
+
+Un navegador ligero para Windows, sin bloatware: pestañas, buscador de Google, accesos rápidos personalizables y gestor de contraseñas cifrado. Nada más.
+
+![RazzbarOS](docs/inicio.png)
+
+## Descargar
+
+1. Ve a **[Releases](../../releases/latest)** y descarga `RazzbarOS-windows.zip`.
+2. Descomprímelo donde quieras.
+3. Abre `RazzbarOS.exe`.
+
+No hace falta instalar nada: funciona en Windows 10 y 11 (usa el motor WebView2 que ya trae Windows).
+
+> Windows puede avisar con "Windows protegió su PC" porque el programa no está firmado. Pulsa **Más información → Ejecutar de todas formas**.
+
+## Qué tiene
+
+- **Pestañas**: `Ctrl+T` nueva, `Ctrl+W` cerrar (o clic con la rueda), `Ctrl+Tab` cambiar.
+- **Barra de direcciones**: escribe una web (`youtube.com`) o lo que quieras buscar en Google. `Ctrl+L` para ir a ella.
+- **Pantalla de inicio** con accesos rápidos: pulsa **+** para añadir cualquier web por su URL y la **✕** para quitarla.
+- **Gestor de contraseñas** (botón 🔑): guarda sitio, usuario y contraseña, genera contraseñas seguras y las copia con un clic. Se guardan cifradas con la protección de Windows (DPAPI): solo tu usuario de Windows puede abrirlas, y las webs no tienen acceso.
+- Además, al iniciar sesión en una web te ofrece guardar la contraseña y la rellena sola la próxima vez.
+
+![Contraseñas](docs/contrasenas.png)
+
+## Compilar desde el código
+
+Necesitas el [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```
+dotnet run
+```
+
+---
+
+Hecho por [@adri_rgmez](https://www.instagram.com/adri_rgmez/)
