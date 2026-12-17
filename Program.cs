@@ -31,6 +31,10 @@ static class Program
         Debug.Assert(Browser.ToUrl("gatos graciosos") == "https://www.google.com/search?q=gatos%20graciosos");
         Debug.Assert(Browser.ToUrl("localhost:3000") == "http://localhost:3000");
 #if DEBUG
+        const string conf = "[Interface]\nPrivateKey = x\nAddress = 10.2.0.2/32\n[Peer]\nPublicKey = y\nEndpoint = 1.2.3.4:51820\n";
+        Debug.Assert(Vpn.Validate(conf) == null);
+        Debug.Assert(Vpn.Validate("hola") != null);
+        Debug.Assert(Vpn.Validate(conf + "PostUp = calc.exe\n") != null); // configs that run commands are refused
         Vault.FilePath = Path.GetTempFileName();
         Vault.Save("[{\"site\":\"a\",\"pass\":\"secreto\"}]");
         Debug.Assert(Vault.Load() == "[{\"site\":\"a\",\"pass\":\"secreto\"}]");
@@ -91,6 +95,11 @@ class Browser : Form
     const string Home = "https://" + HomeHost + "/index.html";
     const string Passwords = "https://" + HomeHost + "/passwords.html";
     const string DownloadsPage = "https://" + HomeHost + "/downloads.html";
+    const string VpnPage = "https://" + HomeHost + "/vpn.html";
+    static readonly Color VpnOn = Color.FromArgb(0x0b, 0x4d, 0x3a);
+    Button vpnButton;
+    readonly ToolTip vpnTip = new();
+    bool vpnBusy;
     // Folder keeps its old name so existing logins and cookies survive the rename.
     static readonly string DataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -145,7 +154,7 @@ class Browser : Form
 
         var addressBox = new Panel { Dock = DockStyle.Fill, BackColor = Raised, Padding = new Padding(14, 7, 14, 0), Margin = new Padding(6, 5, 10, 5) };
         addressBox.Controls.Add(address);
-        var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 7, BackColor = Bar, Padding = new Padding(6, 4, 8, 4) };
+        var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 8, BackColor = Bar, Padding = new Padding(6, 4, 8, 4) };
         bar.Controls.Add(Btn("←", "Atrás (Alt+←)", () => current?.View.GoBack()));
         bar.Controls.Add(Btn("→", "Adelante (Alt+→)", () => current?.View.GoForward()));
         bar.Controls.Add(Btn("⟳", "Recargar (F5)", () => current?.View.Reload()));
@@ -155,7 +164,9 @@ class Browser : Form
         new ToolTip().SetToolTip(ring, "Descargas");
         ring.Click += (_, _) => ShowDownloads();
         bar.Controls.Add(ring);
-        for (int i = 0; i < 7; i++)
+        vpnButton = Btn("🛡", "VPN", () => ShowPage(VpnPage));
+        bar.Controls.Add(vpnButton);
+        for (int i = 0; i < 8; i++)
             bar.ColumnStyles.Add(i == 4 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
 
         address.KeyDown += (_, e) =>
@@ -182,7 +193,9 @@ class Browser : Form
                 if (downloads.AnyActive || ring.Flash != Flashing) RefreshDownloads();
             };
             downloadTimer.Start();
-            sleepTimer.Tick += (_, _) => SleepIdleTabs();
+            Vpn.ConfigPath = Path.Combine(DataDir, "vpn", Vpn.Tunnel + ".conf");
+            RefreshVpn();
+            sleepTimer.Tick += (_, _) => { SleepIdleTabs(); RefreshVpn(); }; // VPN can also be switched from the WireGuard app
             sleepTimer.Start();
             await NewTab(startUrl ?? Home);
         };
@@ -250,7 +263,7 @@ class Browser : Form
         };
         core.WindowCloseRequested += (_, _) => CloseTab(tab);
         core.Settings.IsPasswordAutosaveEnabled = true; // Chromium offers to save logins and fills them in
-        core.WebMessageReceived += (_, e) => { OnVaultMessage(core, e); OnDownloadMessage(core, e); };
+        core.WebMessageReceived += (_, e) => { OnVaultMessage(core, e); OnDownloadMessage(core, e); OnVpnMessage(e); };
         // Downloads go to our own manager instead of the default download pop-up.
         core.DownloadStarting += (_, e) => { e.Handled = true; downloads.Add(e.DownloadOperation); };
     }
@@ -300,10 +313,74 @@ class Browser : Form
             if (t.View.CoreWebView2?.Source.StartsWith(DownloadsPage) == true) t.View.CoreWebView2.PostWebMessageAsJson(json);
     }
 
-    void ShowDownloads()
+    void ShowDownloads() => ShowPage(DownloadsPage);
+
+    void ShowPage(string page)
     {
-        var open = tabs.Find(t => t.View.CoreWebView2?.Source.StartsWith(DownloadsPage) == true);
-        if (open != null) Select(open); else _ = NewTab(DownloadsPage);
+        var open = tabs.Find(t => t.View.CoreWebView2?.Source.StartsWith(page) == true);
+        if (open != null) Select(open); else _ = NewTab(page);
+    }
+
+    // Toolbar shield turns green while the VPN is on; open VPN pages get the new state.
+    void RefreshVpn(string error = null)
+    {
+        bool on = Vpn.Connected;
+        vpnButton.BackColor = on ? VpnOn : Color.Transparent;
+        vpnTip.SetToolTip(vpnButton, on ? "VPN activada" : "VPN");
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            type = "vpn", installed = Vpn.Installed, hasConfig = Vpn.HasConfig, connected = on, busy = vpnBusy, server = Vpn.Server, error,
+        });
+        foreach (var t in tabs)
+            if (t.View.CoreWebView2?.Source.StartsWith(VpnPage) == true) t.View.CoreWebView2.PostWebMessageAsJson(json);
+    }
+
+    // Only the browser's own VPN page may change the VPN.
+    void OnVpnMessage(CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!e.Source.StartsWith(VpnPage)) return;
+        string error = null;
+        try
+        {
+            using var msg = System.Text.Json.JsonDocument.Parse(e.WebMessageAsJson);
+            switch (msg.RootElement.GetProperty("type").GetString())
+            {
+                case "vpn-status": break;
+                case "vpn-import":
+                    var text = msg.RootElement.GetProperty("text").GetString() ?? "";
+                    error = Vpn.Validate(text);
+                    if (error == null) Vpn.Save(text);
+                    break;
+                case "vpn-remove":
+                    if (Vpn.Connected) error = "Desactiva la VPN antes de quitar el archivo.";
+                    else Vpn.Remove();
+                    break;
+                case "vpn-toggle": ToggleVpn(); return;
+                default: return;
+            }
+        }
+        catch (Exception ex) { error = ex.Message; }
+        RefreshVpn(error);
+    }
+
+    void ToggleVpn()
+    {
+        if (vpnBusy || !Vpn.Installed || !Vpn.HasConfig) return;
+        vpnBusy = true;
+        bool turnOn = !Vpn.Connected;
+        RefreshVpn();
+        Task.Run(() =>
+        {
+            bool accepted = Vpn.Turn(turnOn);
+            // The adapter takes a moment to come up or go away after the service changes.
+            for (int i = 0; accepted && i < 20 && Vpn.Connected != turnOn; i++) Thread.Sleep(500);
+            BeginInvoke(() =>
+            {
+                vpnBusy = false;
+                RefreshVpn(!accepted ? "Has cancelado el permiso de Windows; la VPN no ha cambiado."
+                    : Vpn.Connected != turnOn ? (turnOn ? "No se ha podido conectar. Prueba con otro archivo de Proton." : "No se ha podido desconectar.") : null);
+            });
+        });
     }
 
     // Only the browser's own pages may control downloads (open files, cancel…).
