@@ -32,6 +32,8 @@ No hace falta instalar nada: funciona en Windows 10 y 11 (usa el motor WebView2 
 
 - **VPN para todo el PC** (botón 🛡 de la barra): activa una VPN que cubre todo el ordenador, no solo el navegador. Funciona con [WireGuard](https://www.wireguard.com/install/) (gratis) y un archivo de conexión de tu proveedor de VPN. Con [Proton VPN](https://account.protonvpn.com/downloads), incluida la cuenta gratis: **Downloads → WireGuard configuration**, elige Windows y un servidor, descarga el `.conf` e impórtalo en la página de la VPN. El escudo se pone verde mientras está activada. Al activarla o desactivarla, Windows pide permiso de administrador. RazzbarOS rechaza los archivos que intentan ejecutar comandos.
 
+![VPN](docs/vpn.png)
+
 ## Usarlo como navegador predeterminado
 
 Para que los enlaces de otras aplicaciones (Discord, el correo…) y los PDF se abran en RazzbarOS:
