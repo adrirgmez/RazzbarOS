@@ -3,14 +3,28 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>RazzbarOS</AssemblyName>
+    <Version>2.0.0</Version>
     <Product>RazzbarOS</Product>
     <ApplicationIcon>icon.ico</ApplicationIcon>
+    <!-- Only what a small window needs: faster start, less memory and a smaller download. -->
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
   <ItemGroup>
     <None Update="home\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="blocklist.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="icon.ico" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
+  <!-- Not used: the WPF control and the packages' documentation. -->
+  <Target Name="DropUnused" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' or ('%(Extension)' == '.xml' and $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Web')))" />
+    </ItemGroup>
+  </Target>
 </Project>

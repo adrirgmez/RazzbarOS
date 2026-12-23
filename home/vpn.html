@@ -3,51 +3,34 @@
 <head>
 <meta charset="utf-8">
 <title>VPN</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="icon" href="logo.svg">
 <style>
-  * { box-sizing: border-box; margin: 0; }
-  body { min-height: 100vh; font-family: "Segoe UI", sans-serif; color: #e8e3f5;
-         background: radial-gradient(ellipse at top, #2a1840 0%, #16131f 60%); padding: 48px 24px; }
-  main { max-width: 640px; margin: 0 auto; text-align: center; }
-  h1 { font-size: 34px; margin-bottom: 8px; background: linear-gradient(90deg, #ff4fd8, #c13cff, #6a5cff);
-       -webkit-background-clip: text; color: transparent; }
-  .sub { color: #9b93b3; margin-bottom: 36px; }
-
-  /* The big switch: a shield that glows green while the whole PC goes through the VPN */
-  .switch { width: 190px; height: 190px; border-radius: 50%; border: 0; cursor: pointer; margin: 0 auto 22px;
-            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-            background: #1f1a2e; color: #9b93b3; font-family: inherit; font-size: 15px; font-weight: 600;
-            box-shadow: 0 0 0 6px #2c2442; transition: box-shadow .3s, background .3s, color .3s; }
-  .switch .icon { font-size: 64px; filter: grayscale(1); transition: filter .3s; }
-  .switch:hover { box-shadow: 0 0 0 6px #3a2f55; }
-  .switch.on { background: #0b4d3a; color: #e8fff6; box-shadow: 0 0 0 6px #06d6a0, 0 0 60px #06d6a066; }
-  .switch.on .icon { filter: none; }
-  .switch.busy { animation: pulse 1s ease-in-out infinite; cursor: wait; }
-  .switch:disabled:not(.busy) { opacity: .45; cursor: not-allowed; }
-  @keyframes pulse { 50% { box-shadow: 0 0 0 12px #c13cff55; } }
-
-  .state { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
-  .state.on { color: #06d6a0; }
-  .server { color: #9b93b3; font-size: 14px; min-height: 20px; }
-  .error { background: #ff4f8b22; color: #ff8fb4; border-radius: 10px; padding: 10px 14px; margin: 18px auto 0; display: none; }
-
-  .card { background: #1f1a2e; border: 1px solid #2c2442; border-radius: 16px; padding: 20px 24px; margin-top: 34px; text-align: left; }
-  .card h2 { font-size: 16px; margin-bottom: 10px; }
-  .card ol { padding-left: 20px; color: #c9c1de; line-height: 1.7; }
-  .card p { color: #9b93b3; font-size: 14px; line-height: 1.6; }
+  main { max-width: 640px; text-align: center; }
+  .head { text-align: left; }
+  .switch { width: 168px; height: 168px; border-radius: 50%; margin: 24px auto; flex-direction: column; gap: 10px; font-size: 15px; font-weight: 600;
+            background: var(--surface); color: var(--dim); box-shadow: 0 0 0 6px var(--raised); transition: box-shadow .2s, background .2s; }
+  .switch .i { font-size: 48px; }
+  .switch:hover { background: var(--raised); box-shadow: 0 0 0 6px var(--hover); }
+  .switch.on { background: #0b4d3a; color: #e8fff6; box-shadow: 0 0 0 6px var(--green); }
+  .switch.busy { box-shadow: 0 0 0 6px var(--accent); cursor: wait; }
+  .switch:disabled:not(.busy) { opacity: .5; cursor: not-allowed; }
+  .state { font-size: 20px; font-weight: 600; }
+  .state.on { color: var(--green); }
+  .server { color: var(--dim); min-height: 21px; }
+  .error { background: #ff5c821f; color: #ff9db4; border-radius: 12px; padding: 12px 16px; margin-top: 18px; display: none; }
+  .card { padding: 20px 24px; margin: 32px 0 0; text-align: left; }
+  .card p { color: var(--dim); }
+  .card ol { padding-left: 20px; line-height: 1.8; }
   .card a { color: #d78bff; }
-  .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-  button.small { padding: 9px 14px; border-radius: 9px; border: 0; background: #2c2442; color: #e8e3f5; font-size: 14px; cursor: pointer; font-family: inherit; }
-  button.small:hover { background: #3a2f55; }
-  button.small.danger:hover { background: #ff4f8b; }
-  kbd { background: #2c2442; border-radius: 5px; padding: 1px 6px; font-family: inherit; }
+  .row { margin-top: 14px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>🛡 VPN</h1>
-  <p class="sub">Protege todo el PC, no solo el navegador: juegos, Discord, Spotify…</p>
+  <div class="head"><i class="i">&#xEA18;</i><div><h1>VPN</h1><p class="sub">Protege todo el PC, no solo el navegador: juegos, Discord, Spotify…</p></div></div>
 
-  <button class="switch" id="switch"><span class="icon">🛡</span><span id="switchText">Activar</span></button>
+  <button class="switch" id="switch"><i class="i">&#xEA18;</i><span id="switchText">Activar</span></button>
   <div class="state" id="state">VPN desactivada</div>
   <div class="server" id="server"></div>
   <div class="error" id="error"></div>
@@ -65,7 +48,7 @@
       <li>En <b>Downloads</b> → <b>WireGuard configuration</b>, elige <b>Windows</b> y un servidor (con la cuenta gratis, uno de los gratuitos).</li>
       <li>Pulsa <b>Create</b> y descarga el archivo <b>.conf</b>.</li>
       <li>Impórtalo aquí:
-        <div class="row"><button class="small" id="import">📥 Importar archivo .conf</button></div>
+        <div class="row"><button id="import">Importar archivo .conf</button></div>
       </li>
     </ol>
     <p style="margin-top:12px">Después borra el .conf de Descargas: contiene la clave de tu conexión.</p>
@@ -76,8 +59,8 @@
     <p>Cada vez que actives o desactives la VPN, Windows te pedirá permiso de administrador: es normal, porque la VPN cambia la red de todo el PC.
       Si la dejas activada, sigue activada aunque cierres RazzbarOS o reinicies el PC.</p>
     <div class="row">
-      <button class="small" id="replace">🔁 Cambiar de servidor (otro .conf)</button>
-      <button class="small danger" id="remove">🗑 Quitar archivo</button>
+      <button id="replace">Cambiar de servidor (otro .conf)</button>
+      <button class="danger" id="remove">Quitar archivo</button>
     </div>
   </div>
 

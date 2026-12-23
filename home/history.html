@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Historial</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="icon" href="logo.svg">
+<style>
+  .time { color: var(--dim); font-size: 13px; width: 44px; }
+  .top { display: flex; gap: 10px; margin-bottom: 32px; }
+  .top input { flex: 1; min-width: 0; }
+  .top button { height: 42px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="head"><i class="i">&#xE81C;</i><div><h1>Historial</h1><p class="sub">Solo se guarda en este PC.</p></div></div>
+  <div class="top">
+    <input id="q" type="search" placeholder="Buscar en el historial" aria-label="Buscar en el historial" autofocus>
+    <button id="clear" class="danger">Borrar historial</button>
+  </div>
+  <div id="list"></div>
+</main>
+
+<script>
+  const SHOWN = 500; // rows drawn at once; searching reaches the rest
+  const send = msg => window.chrome.webview.postMessage(msg);
+  const list = document.getElementById('list'), q = document.getElementById('q');
+  let items = [];
+
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+
+  function day(d) {
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    if (d.toDateString() === new Date().toDateString()) return 'Hoy';
+    if (d.toDateString() === y.toDateString()) return 'Ayer';
+    return d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  function render() {
+    const words = q.value.toLowerCase().split(/\s+/);
+    const found = items.filter(v => { const t = (v.title + ' ' + v.url).toLowerCase(); return words.every(w => t.includes(w)); });
+    list.innerHTML = '';
+    if (!found.length) list.append(el('p', 'empty', items.length ? 'No hay resultados' : 'Aún no has visitado ninguna página'));
+    let last, card;
+    for (const v of found.slice(0, SHOWN)) {
+      const at = new Date(v.at), d = day(at);
+      if (d !== last) { list.append(el('h2', '', d), card = el('div', 'card')); last = d; }
+      const row = el('div', 'item'), info = el('div', 'info'), link = el('a', 'name', v.title || v.url), del = el('button', 'icon', '\uE8BB');
+      del.classList.add('i');
+      link.href = v.url;
+      del.title = 'Quitar del historial';
+      del.onclick = () => send({ type: 'hist-remove', id: v.id });
+      info.append(link, el('div', 'meta', v.url));
+      row.append(el('div', 'time', at.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })), info, del);
+      card.append(row);
+    }
+    if (found.length > SHOWN) list.append(el('p', 'empty', `Se muestran las ${SHOWN} más recientes. Busca para encontrar las demás.`));
+  }
+
+  q.oninput = render;
+  document.getElementById('clear').onclick = () => { if (confirm('¿Borrar todo el historial de navegación?')) send({ type: 'hist-clear' }); };
+  window.chrome.webview.addEventListener('message', e => { if (e.data.type === 'history') { items = e.data.items; render(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) send({ type: 'hist-list' }); });
+  send({ type: 'hist-list' });
+</script>
+</body>
+</html>

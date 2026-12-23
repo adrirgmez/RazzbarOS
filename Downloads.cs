@@ -157,30 +157,26 @@ class Downloads
     }
 }
 
-// Toolbar button: a ring that fills as downloads progress, spins when the size is unknown, flashes green when done.
+// Toolbar button: a ring that fills as downloads progress, spins when the size is unknown, turns green when done.
 class DownloadRing : Control
 {
-    public Color Track, Fill, Glyph;
-    public bool Active, Flash;
-    public double? Progress;
+    bool active, flash, hover;
+    double? progress;
     float spin;
     readonly System.Windows.Forms.Timer anim = new() { Interval = 30 };
-    static readonly Color Done = Color.FromArgb(0x06, 0xd6, 0xa0);
-    static readonly Font GlyphFont = new("Segoe UI Symbol", 9, FontStyle.Bold);
 
     public DownloadRing()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
-        Size = new Size(36, 34);
-        Margin = new Padding(1);
-        Cursor = Cursors.Hand;
+        AccessibleName = "Descargas";
+        AccessibleRole = AccessibleRole.PushButton;
         anim.Tick += (_, _) => { spin = (spin + 9) % 360; Invalidate(); };
     }
 
     public void Set(bool active, double? progress, bool flash)
     {
-        if (Active == active && Progress == progress && Flash == flash) return;
-        (Active, Progress, Flash) = (active, progress, flash);
+        if (this.active == active && this.progress == progress && this.flash == flash) return;
+        (this.active, this.progress, this.flash) = (active, progress, flash);
         anim.Enabled = active && progress == null;
         Invalidate();
     }
@@ -188,19 +184,24 @@ class DownloadRing : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Parent.BackColor);
+        if (hover) Ui.Fill(g, new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), this.S(8), Ui.Hover);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(BackColor);
-        var r = new RectangleF(Width / 2f - 11, Height / 2f - 11, 22, 22);
-        using var track = new Pen(Track, 3);
-        g.DrawEllipse(track, r);
-        using var fill = new Pen(Flash ? Done : Fill, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        if (Flash) g.DrawEllipse(fill, r);
-        else if (Active && Progress is double p) g.DrawArc(fill, r, -90, (float)Math.Max(p * 360, 6));
-        else if (Active) g.DrawArc(fill, r, spin - 90, 100);
-        TextRenderer.DrawText(g, Flash ? "✓" : "↓", GlyphFont, Rectangle.Round(r),
-            Flash ? Done : Glyph, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        bool ring = active || flash;
+        if (ring)
+        {
+            float d = this.S(24), w = this.S(2.5f);
+            var r = new RectangleF((Width - d) / 2, (Height - d) / 2, d, d);
+            using var track = new Pen(Ui.Border, w);
+            g.DrawEllipse(track, r);
+            using var fill = new Pen(flash ? Ui.Green : Ui.Accent, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            if (flash) g.DrawEllipse(fill, r);
+            else if (progress is double p) g.DrawArc(fill, r, -90, (float)Math.Max(p * 360, 6));
+            else g.DrawArc(fill, r, spin - 90, 100);
+        }
+        Ui.Icon(g, this, flash ? Ui.Check : Ui.Arrow, ClientRectangle, flash ? Ui.Green : Ui.Text, ring ? 10 : 14);
     }
 
-    protected override void OnMouseEnter(EventArgs e) { BackColor = Track; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { BackColor = Parent.BackColor; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
 }
